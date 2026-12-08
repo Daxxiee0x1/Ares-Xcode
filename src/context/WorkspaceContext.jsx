@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { BERKAS_AWAL } from '../data/berkas.js'
+import { api } from '../lib/api.js'
 
 export const UKURAN_MIN = 12
 export const UKURAN_MAX = 24
@@ -38,6 +39,38 @@ export function WorkspaceProvider({ children }) {
   const [tugas, setTugas] = useState(TUGAS_AWAL)
   const [tema, setTemaState] = useState(bacaTemaAwal)
 
+  // Hydrate workspace state from the Express API when available; keep local defaults otherwise.
+  useEffect(() => {
+    const controller = new AbortController()
+    async function sinkronAwal() {
+      try {
+        const [files, tasks, settings] = await Promise.all([
+          api.listFiles(controller.signal),
+          api.listTasks(controller.signal),
+          api.getSettings(controller.signal),
+        ])
+        if (Array.isArray(files) && files.length > 0) setBerkasList(files)
+        if (Array.isArray(tasks)) setTugas(tasks)
+        if (settings && typeof settings === 'object') {
+          if (typeof settings.ukuranEditor === 'number') setUkuranEditor(settings.ukuranEditor)
+          if (settings.langkahUkuran === 1 || settings.langkahUkuran === 2) {
+            setLangkahUkuran(settings.langkahUkuran)
+          }
+          if (Array.isArray(settings.riwayatUkuran) && settings.riwayatUkuran.length > 0) {
+            setRiwayatUkuran(settings.riwayatUkuran)
+          }
+          if (settings.tema === 'light' || settings.tema === 'dark' || settings.tema === 'system') {
+            setTemaState(settings.tema)
+          }
+        }
+      } catch {
+        // Keep bundled defaults when running in static-only preview without Express.
+      }
+    }
+    sinkronAwal()
+    return () => controller.abort()
+  }, [])
+
   useEffect(() => {
     const root = document.documentElement
     if (tema === 'system') {
@@ -54,12 +87,15 @@ export function WorkspaceProvider({ children }) {
 
   const setTema = useCallback((baru) => {
     setTemaState(baru)
+    api.patchSettings({ tema: baru }).catch(() => {})
   }, [])
 
   const putarTema = useCallback(() => {
-    setTemaState((sekarang) =>
-      sekarang === 'system' ? 'light' : sekarang === 'light' ? 'dark' : 'system',
-    )
+    setTemaState((sekarang) => {
+      const berikut = sekarang === 'system' ? 'light' : sekarang === 'light' ? 'dark' : 'system'
+      api.patchSettings({ tema: berikut }).catch(() => {})
+      return berikut
+    })
   }, [])
 
   const togglePreview = useCallback(() => {
@@ -67,9 +103,13 @@ export function WorkspaceProvider({ children }) {
   }, [])
 
   const updateKodeBerkas = useCallback((index, kodeBaru) => {
-    setBerkasList((daftar) =>
-      daftar.map((item, i) => (i === index ? { ...item, kode: kodeBaru } : item)),
-    )
+    setBerkasList((daftar) => {
+      const target = daftar[index]
+      if (target) {
+        api.patchFile(target.nama, { kode: kodeBaru }).catch(() => {})
+      }
+      return daftar.map((item, i) => (i === index ? { ...item, kode: kodeBaru } : item))
+    })
   }, [])
 
   const resetBerkasAktif = useCallback((index) => {
@@ -78,6 +118,7 @@ export function WorkspaceProvider({ children }) {
     setBerkasList((daftar) =>
       daftar.map((item, i) => (i === index ? { ...item, kode: bawaan.kode } : item)),
     )
+    api.resetFile(bawaan.nama).catch(() => {})
   }, [])
 
   const berkasBerubah = useCallback(
@@ -95,6 +136,7 @@ export function WorkspaceProvider({ children }) {
       const baru = Math.min(UKURAN_MAX, Math.max(UKURAN_MIN, sekarang + selisih))
       if (baru !== sekarang) {
         setRiwayatUkuran((riwayat) => [...riwayat, baru])
+        api.patchSettings({ ukuranEditor: baru }).catch(() => {})
       }
       return baru
     })
@@ -104,7 +146,9 @@ export function WorkspaceProvider({ children }) {
     setRiwayatUkuran((riwayat) => {
       if (riwayat.length < 2) return riwayat
       const sisa = riwayat.slice(0, -1)
-      setUkuranEditor(sisa[sisa.length - 1])
+      const nilaiTerakhir = sisa[sisa.length - 1]
+      setUkuranEditor(nilaiTerakhir)
+      api.patchSettings({ ukuranEditor: nilaiTerakhir, riwayatUkuran: sisa }).catch(() => {})
       return sisa
     })
   }, [])
@@ -112,22 +156,35 @@ export function WorkspaceProvider({ children }) {
   const resetUkuran = useCallback(() => {
     setUkuranEditor(UKURAN_AWAL)
     setRiwayatUkuran([UKURAN_AWAL])
+    api.patchSettings({ ukuranEditor: UKURAN_AWAL, riwayatUkuran: [UKURAN_AWAL] }).catch(() => {})
   }, [])
 
   const tambahTugas = useCallback((teks) => {
     const bersih = teks.trim()
     if (!bersih) return false
-    const id =
+    const tempId =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
         : `tugas-${Date.now()}`
-    setTugas((daftar) => [...daftar, { id, teks: bersih, selesai: false }])
+    setTugas((daftar) => [...daftar, { id: tempId, teks: bersih, selesai: false }])
+    api
+      .createTask({ teks: bersih, selesai: false })
+      .then((created) => {
+        if (!created?.id) return
+        setTugas((daftar) => daftar.map((item) => (item.id === tempId ? created : item)))
+      })
+      .catch(() => {})
     return true
   }, [])
 
   const centangTugas = useCallback((id) => {
     setTugas((daftar) =>
-      daftar.map((item) => (item.id === id ? { ...item, selesai: !item.selesai } : item)),
+      daftar.map((item) => {
+        if (item.id !== id) return item
+        const selesai = !item.selesai
+        api.patchTask(id, { selesai }).catch(() => {})
+        return { ...item, selesai }
+      }),
     )
   }, [])
 
@@ -137,14 +194,17 @@ export function WorkspaceProvider({ children }) {
     setTugas((daftar) =>
       daftar.map((item) => (item.id === id ? { ...item, teks: bersih } : item)),
     )
+    api.patchTask(id, { teks: bersih }).catch(() => {})
   }, [])
 
   const hapusTugas = useCallback((id) => {
     setTugas((daftar) => daftar.filter((item) => item.id !== id))
+    api.deleteTask(id).catch(() => {})
   }, [])
 
   const hapusTugasSelesai = useCallback(() => {
     setTugas((daftar) => daftar.filter((item) => !item.selesai))
+    api.deleteCompletedTasks().catch(() => {})
   }, [])
 
   return (

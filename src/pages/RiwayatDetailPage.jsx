@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Ikon, IKON } from '../components/Ikon.jsx'
 import { KONTRIBUTOR_LIST } from '../data/proyek.js'
+import { api } from '../lib/api.js'
 
 export default function RiwayatDetailPage() {
   const { id } = useParams()
@@ -26,13 +27,19 @@ export default function RiwayatDetailPage() {
 
     async function muat() {
       try {
-        const respons = await fetch(`/data/commits-${numericId}.json`, {
-          signal: pembatal.signal,
-        })
-        if (!respons.ok) {
-          throw new Error(`Berkas commits-${numericId}.json membalas ${respons.status}`)
+        let hasil
+        try {
+          hasil = await api.getContributorCommits(numericId, pembatal.signal)
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err
+          const respons = await fetch(`/data/commits-${numericId}.json`, {
+            signal: pembatal.signal,
+          })
+          if (!respons.ok) {
+            throw new Error(`Berkas commits-${numericId}.json membalas ${respons.status}`)
+          }
+          hasil = await respons.json()
         }
-        const hasil = await respons.json()
         setData(hasil)
         setStatus('sukses')
       } catch (galat) {

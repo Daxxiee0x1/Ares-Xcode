@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { KONTRIBUTOR_LIST } from '../data/proyek.js'
+import { api } from '../lib/api.js'
 
 function jeda(ms, signal) {
   return new Promise((selesai, tolak) => {
@@ -40,14 +41,19 @@ export default function RiwayatPage() {
           throw new Error('Jaringan terputus (simulasi)')
         }
 
-        const respons = await fetch(`/data/commits-${kontributorId}.json`, {
-          signal: pembatal.signal,
-        })
-        if (!respons.ok) {
-          throw new Error(`Server membalas ${respons.status}`)
+        let hasil
+        try {
+          hasil = await api.getContributorCommits(kontributorId, pembatal.signal)
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err
+          const respons = await fetch(`/data/commits-${kontributorId}.json`, {
+            signal: pembatal.signal,
+          })
+          if (!respons.ok) {
+            throw new Error(`Server membalas ${respons.status}`)
+          }
+          hasil = await respons.json()
         }
-
-        const hasil = await respons.json()
         setData(hasil)
         setStatus('sukses')
         tambahLog(`Data diterima: ${hasil.commit.length} commit (${hasil.kontributor.nama})`)
