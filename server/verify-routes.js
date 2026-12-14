@@ -1,9 +1,22 @@
 import assert from 'node:assert/strict'
+import './env.js'
 import { createApp } from './app.js'
 import { createDataStore } from './store/dataStore.js'
 
+function requireTestDatabase() {
+  const testUrl = process.env.DATABASE_URL_TEST
+  if (!testUrl) {
+    throw new Error('DATABASE_URL_TEST belum diisi di .env. Tes ini mengosongkan tabel, jadi butuh database tes sendiri.')
+  }
+  if (testUrl === process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL_TEST sama dengan DATABASE_URL. Pakai database terpisah agar data utama tidak terhapus.')
+  }
+  return testUrl
+}
+
 async function run() {
-  const store = createDataStore({ inMemory: true })
+  const store = createDataStore({ connectionString: requireTestDatabase() })
+  await store.resetAll()
   const { app } = createApp({ store })
 
   const server = await new Promise((resolve) => {
@@ -214,6 +227,53 @@ async function run() {
       assert.equal(reset.json.data.ukuranEditor, 14)
     })
 
+    await check('Perilaku database: cascade, constraint, riwayat ukuran, input berbahaya', async () => {
+      const contributor = await req('POST', '/contributors', {
+        namaPanggilan: 'Uji',
+        namaLengkap: 'Penguji Cascade',
+        peran: 'QA',
+      })
+      const cid = contributor.json.data.id
+      assert.equal(contributor.json.data.inisial, 'PC')
+
+      const first = await req('POST', `/contributors/${cid}/commits`, { pesan: 'satu', hash: 'abcdef1' })
+      assert.equal(first.status, 201)
+      assert.match(first.json.data.tanggal, /^\d{4}-\d{2}-\d{2}T.*Z$/)
+
+      const duplicate = await req('POST', '/commits', { contributorId: cid, pesan: 'dua', hash: 'ABCDEF1' })
+      assert.equal(duplicate.status, 409)
+
+      const orphan = await req('POST', '/commits', { contributorId: 999999, pesan: 'yatim' })
+      assert.equal(orphan.status, 404)
+      assert.equal(orphan.json.error.code, 'CONTRIBUTOR_NOT_FOUND')
+
+      const movedToMissing = await req('PATCH', '/commits/abcdef1', { contributorId: 999999 })
+      assert.equal(movedToMissing.status, 404)
+
+      assert.equal((await req('DELETE', `/contributors/${cid}`)).status, 204)
+      assert.equal((await req('GET', '/commits/abcdef1')).status, 404)
+
+      const injection = await req('GET', `/tasks?q=${encodeURIComponent("'; DROP TABLE tasks;--")}`)
+      assert.equal(injection.status, 200)
+      assert.equal(injection.json.meta.total, 0)
+
+      const wildcard = await req('GET', `/tasks?q=${encodeURIComponent('%')}`)
+      assert.equal(wildcard.json.meta.total, 0)
+
+      const badSort = await req('GET', `/tasks?sort=${encodeURIComponent('teks; DROP TABLE tasks')}`)
+      assert.equal(badSort.status, 200)
+      assert.ok((await req('GET', '/tasks')).json.meta.total >= 1)
+
+      const paged = await req('GET', '/commits?perPage=5&page=2')
+      assert.equal(paged.json.data.length, 5)
+      assert.ok(paged.json.meta.total > 5)
+
+      await req('DELETE', '/settings')
+      await req('PATCH', '/settings', { ukuranEditor: 16 })
+      const settings = await req('PATCH', '/settings', { ukuranEditor: 18 })
+      assert.deepEqual(settings.json.data.riwayatUkuran, [14, 16, 18])
+    })
+
     await check('Error handling: 405 Method Not Allowed & 404 Not Found', async () => {
       const mna = await req('DELETE', '/health')
       assert.equal(mna.status, 405)
@@ -228,6 +288,7 @@ async function run() {
     console.log(`Semua ${results.length} skenario verifikasi rute lulus.`)
   } finally {
     server.close()
+    await store.close()
   }
 }
 

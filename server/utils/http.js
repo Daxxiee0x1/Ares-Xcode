@@ -34,39 +34,6 @@ export function parsePagination(query) {
   return { page, perPage, offset: (page - 1) * perPage }
 }
 
-export function applySort(items, sortParam, allowedFields) {
-  if (!sortParam || typeof sortParam !== 'string') return items
-
-  const rules = sortParam
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const desc = part.startsWith('-')
-      const field = desc ? part.slice(1) : part
-      return { field, desc }
-    })
-    .filter((rule) => allowedFields.includes(rule.field))
-
-  if (rules.length === 0) return items
-
-  return [...items].sort((a, b) => {
-    for (const { field, desc } of rules) {
-      const av = a[field]
-      const bv = b[field]
-      if (av === bv) continue
-      if (av === undefined || av === null) return desc ? 1 : -1
-      if (bv === undefined || bv === null) return desc ? -1 : 1
-      const cmp =
-        typeof av === 'number' && typeof bv === 'number'
-          ? av - bv
-          : String(av).localeCompare(String(bv), 'id')
-      if (cmp !== 0) return desc ? -cmp : cmp
-    }
-    return 0
-  })
-}
-
 export function pickFields(item, fieldsParam) {
   if (!fieldsParam || typeof fieldsParam !== 'string') return item
   const requested = fieldsParam
@@ -84,11 +51,9 @@ export function pickFields(item, fieldsParam) {
   return projected
 }
 
-export function sendCollection(res, req, items, { page, perPage, offset }) {
-  const total = items.length
+export function sendCollection(res, req, { rows, total }, { page, perPage }) {
   const totalPages = Math.max(1, Math.ceil(total / perPage))
-  const slice = items.slice(offset, offset + perPage)
-  const projected = slice.map((item) => pickFields(item, req.query.fields))
+  const projected = rows.map((row) => pickFields(row, req.query.fields))
 
   const buildLink = (targetPage) => {
     const params = new URLSearchParams()

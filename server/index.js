@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
+import './env.js'
 import { createApp } from './app.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -11,10 +12,11 @@ const DIST_DIR = path.join(PROJECT_ROOT, 'dist')
 const PORT = Number.parseInt(process.env.PORT || '3001', 10)
 const HOST = process.env.HOST || '0.0.0.0'
 const IS_PROD = process.env.NODE_ENV === 'production'
-const API_ONLY = process.env.API_ONLY === 'true'
+const API_ONLY = process.env.API_ONLY === 'true' || process.argv.includes('--api-only')
 
 async function startServer() {
-  const { app } = createApp()
+  const { app, store } = createApp()
+  await store.ping()
   let viteServer = null
 
   if (!API_ONLY) {
@@ -45,6 +47,7 @@ async function startServer() {
   const shutdown = async () => {
     server.close(async () => {
       if (viteServer) await viteServer.close()
+      await store.close()
       process.exit(0)
     })
   }

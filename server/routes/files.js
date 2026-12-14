@@ -3,7 +3,6 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { validateBody } from '../middleware/validate.js'
 import {
-  applySort,
   methodNotAllowed,
   parsePagination,
   pickFields,
@@ -37,7 +36,7 @@ const patchFileSchema = z
     ringkasan: z.string().trim().max(240).optional(),
     kode: z.string().max(200_000).optional(),
   })
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine((fields) => Object.keys(fields).length > 0, {
     message: 'Minimal satu field harus diisi untuk PATCH.',
   })
 
@@ -58,61 +57,34 @@ function validateFileNameParam(req, res, next) {
   return next()
 }
 
+const notFound = (res, nama) => sendError(res, 404, 'NOT_FOUND', `Berkas "${nama}" tidak ditemukan.`)
+
 export function createFilesRouter(store) {
   const router = Router()
 
   router
     .route('/')
     .options(setAllowHeader(['GET', 'HEAD', 'POST', 'OPTIONS']))
-    .head((_req, res) => {
-      res.setHeader('X-Total-Count', String(store.getState().files.length))
+    .head(async (_req, res) => {
+      res.setHeader('X-Total-Count', String(await store.files.count()))
       res.status(200).end()
     })
-    .get((req, res) => {
+    .get(async (req, res) => {
       const { bahasa, q, sort } = req.query
-      let items = store.getState().files
-
-      if (bahasa && typeof bahasa === 'string') {
-        const allowed = bahasa.split(',').map((s) => s.trim().toLowerCase())
-        items = items.filter((f) => allowed.includes(f.bahasa.toLowerCase()))
+      const { perPage, offset, page } = parsePagination(req.query)
+      const filters = {
+        bahasa: typeof bahasa === 'string' ? bahasa : undefined,
+        q: typeof q === 'string' ? q : undefined,
+        sort,
       }
-
-      if (q && typeof q === 'string') {
-        const needle = q.trim().toLowerCase()
-        items = items.filter(
-          (f) =>
-            f.nama.toLowerCase().includes(needle) ||
-            f.ringkasan.toLowerCase().includes(needle) ||
-            f.kode.toLowerCase().includes(needle),
-        )
-      }
-
-      items = applySort(items, sort, ['nama', 'bahasa', 'updatedAt'])
-      const pagination = parsePagination(req.query)
-      return sendCollection(res, req, items, pagination)
+      const found = await store.files.list(filters, { limit: perPage, offset })
+      return sendCollection(res, req, found, { page, perPage })
     })
-    .post(validateBody(createFileSchema), (req, res) => {
-      const state = store.getState()
-      const payload = req.validatedBody
-      const exists = state.files.some(
-        (f) => f.nama.toLowerCase() === payload.nama.toLowerCase(),
-      )
-      if (exists) {
-        return sendError(res, 409, 'CONFLICT', `Berkas "${payload.nama}" sudah ada.`)
+    .post(validateBody(createFileSchema), async (req, res) => {
+      const created = await store.files.create(req.validatedBody)
+      if (!created) {
+        return sendError(res, 409, 'CONFLICT', `Berkas "${req.validatedBody.nama}" sudah ada.`)
       }
-
-      const created = {
-        nama: payload.nama,
-        bahasa: payload.bahasa,
-        ringkasan: payload.ringkasan,
-        kode: payload.kode,
-        bawaan: false,
-        updatedAt: new Date().toISOString(),
-      }
-
-      state.files.push(created)
-      store.save()
-
       res.setHeader('Location', `${req.baseUrl}/${encodeURIComponent(created.nama)}`)
       res.setHeader('ETag', computeEtag(created))
       return sendData(res, created, 201)
@@ -123,72 +95,34 @@ export function createFilesRouter(store) {
     .route('/:name')
     .all(validateFileNameParam)
     .options(setAllowHeader(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']))
-    .head((req, res) => {
-      const file = store.getState().files.find((f) => f.nama === req.params.name)
+    .head(async (req, res) => {
+      const file = await store.files.find(req.params.name)
       if (!file) return res.status(404).end()
       res.setHeader('ETag', computeEtag(file))
       res.setHeader('X-File-Language', file.bahasa)
       return res.status(200).end()
     })
-    .get((req, res) => {
-      const file = store.getState().files.find((f) => f.nama === req.params.name)
-      if (!file) {
-        return sendError(res, 404, 'NOT_FOUND', `Berkas "${req.params.name}" tidak ditemukan.`)
-      }
+    .get(async (req, res) => {
+      const file = await store.files.find(req.params.name)
+      if (!file) return notFound(res, req.params.name)
       res.setHeader('ETag', computeEtag(file))
       return sendData(res, pickFields(file, req.query.fields))
     })
-    .put(validateBody(replaceFileSchema), (req, res) => {
-      const state = store.getState()
-      const idx = state.files.findIndex((f) => f.nama === req.params.name)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Berkas "${req.params.name}" tidak ditemukan.`)
-      }
-
-      const existing = state.files[idx]
-      const updated = {
-        nama: existing.nama,
-        bahasa: req.validatedBody.bahasa,
-        ringkasan: req.validatedBody.ringkasan,
-        kode: req.validatedBody.kode,
-        bawaan: existing.bawaan,
-        updatedAt: new Date().toISOString(),
-      }
-
-      state.files[idx] = updated
-      store.save()
-
+    .put(validateBody(replaceFileSchema), async (req, res) => {
+      const updated = await store.files.update(req.params.name, req.validatedBody)
+      if (!updated) return notFound(res, req.params.name)
       res.setHeader('ETag', computeEtag(updated))
       return sendData(res, updated)
     })
-    .patch(validateBody(patchFileSchema), (req, res) => {
-      const state = store.getState()
-      const idx = state.files.findIndex((f) => f.nama === req.params.name)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Berkas "${req.params.name}" tidak ditemukan.`)
-      }
-
-      const updated = {
-        ...state.files[idx],
-        ...req.validatedBody,
-        updatedAt: new Date().toISOString(),
-      }
-
-      state.files[idx] = updated
-      store.save()
-
+    .patch(validateBody(patchFileSchema), async (req, res) => {
+      const updated = await store.files.update(req.params.name, req.validatedBody)
+      if (!updated) return notFound(res, req.params.name)
       res.setHeader('ETag', computeEtag(updated))
       return sendData(res, updated)
     })
-    .delete((req, res) => {
-      const state = store.getState()
-      const idx = state.files.findIndex((f) => f.nama === req.params.name)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Berkas "${req.params.name}" tidak ditemukan.`)
-      }
-
-      state.files.splice(idx, 1)
-      store.save()
+    .delete(async (req, res) => {
+      const removed = await store.files.remove(req.params.name)
+      if (!removed) return notFound(res, req.params.name)
       return res.status(204).end()
     })
     .all(methodNotAllowed(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']))
@@ -197,36 +131,12 @@ export function createFilesRouter(store) {
     .route('/:name/reset')
     .all(validateFileNameParam)
     .options(setAllowHeader(['POST', 'OPTIONS']))
-    .post((req, res) => {
+    .post(async (req, res) => {
       const bawaan = store.getDefaultFile(req.params.name)
       if (!bawaan) {
-        return sendError(
-          res,
-          404,
-          'NOT_FOUND',
-          `Berkas bawaan "${req.params.name}" tidak ditemukan.`,
-        )
+        return sendError(res, 404, 'NOT_FOUND', `Berkas bawaan "${req.params.name}" tidak ditemukan.`)
       }
-
-      const state = store.getState()
-      const idx = state.files.findIndex((f) => f.nama === req.params.name)
-      const restored = {
-        nama: bawaan.nama,
-        bahasa: bawaan.bahasa,
-        ringkasan: bawaan.ringkasan,
-        kode: bawaan.kode,
-        bawaan: true,
-        updatedAt: new Date().toISOString(),
-      }
-
-      if (idx === -1) {
-        state.files.push(restored)
-      } else {
-        state.files[idx] = restored
-      }
-      store.save()
-
-      return sendData(res, restored)
+      return sendData(res, await store.files.restoreDefault(bawaan))
     })
     .all(methodNotAllowed(['POST', 'OPTIONS']))
 

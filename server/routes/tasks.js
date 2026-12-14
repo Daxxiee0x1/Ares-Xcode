@@ -1,9 +1,7 @@
-import crypto from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
 import { validateBody } from '../middleware/validate.js'
 import {
-  applySort,
   methodNotAllowed,
   parsePagination,
   pickFields,
@@ -13,27 +11,32 @@ import {
   setAllowHeader,
 } from '../utils/http.js'
 
+const PRIORITAS = z.enum(['rendah', 'sedang', 'tinggi'])
+const teks = (message) => z.string().trim().min(1, message).max(200)
+
 const createTaskSchema = z.object({
-  teks: z.string().trim().min(1, 'Teks tugas wajib diisi.').max(200),
+  teks: teks('Teks tugas wajib diisi.'),
   selesai: z.boolean().default(false),
-  prioritas: z.enum(['rendah', 'sedang', 'tinggi']).default('sedang'),
+  prioritas: PRIORITAS.default('sedang'),
 })
 
 const replaceTaskSchema = z.object({
-  teks: z.string().trim().min(1, 'Teks tugas wajib diisi.').max(200),
+  teks: teks('Teks tugas wajib diisi.'),
   selesai: z.boolean(),
-  prioritas: z.enum(['rendah', 'sedang', 'tinggi']),
+  prioritas: PRIORITAS,
 })
 
 const patchTaskSchema = z
   .object({
-    teks: z.string().trim().min(1, 'Teks tugas tidak boleh kosong.').max(200).optional(),
+    teks: teks('Teks tugas tidak boleh kosong.').optional(),
     selesai: z.boolean().optional(),
-    prioritas: z.enum(['rendah', 'sedang', 'tinggi']).optional(),
+    prioritas: PRIORITAS.optional(),
   })
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine((fields) => Object.keys(fields).length > 0, {
     message: 'Minimal satu field harus diisi untuk PATCH.',
   })
+
+const notFound = (res, id) => sendError(res, 404, 'NOT_FOUND', `Tugas "${id}" tidak ditemukan.`)
 
 export function createTasksRouter(store) {
   const router = Router()
@@ -41,56 +44,29 @@ export function createTasksRouter(store) {
   router
     .route('/')
     .options(setAllowHeader(['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS']))
-    .head((_req, res) => {
-      res.setHeader('X-Total-Count', String(store.getState().tasks.length))
+    .head(async (_req, res) => {
+      res.setHeader('X-Total-Count', String(await store.tasks.count()))
       res.status(200).end()
     })
-    .get((req, res) => {
+    .get(async (req, res) => {
       const { status, prioritas, q, sort } = req.query
-      let items = store.getState().tasks
-
-      if (status === 'aktif') {
-        items = items.filter((t) => !t.selesai)
-      } else if (status === 'selesai') {
-        items = items.filter((t) => t.selesai)
+      const { perPage, offset, page } = parsePagination(req.query)
+      const filters = {
+        status,
+        prioritas: typeof prioritas === 'string' ? prioritas : undefined,
+        q: typeof q === 'string' ? q : undefined,
+        sort,
       }
-
-      if (prioritas && typeof prioritas === 'string') {
-        const allowed = prioritas.split(',').map((s) => s.trim().toLowerCase())
-        items = items.filter((t) => allowed.includes(t.prioritas))
-      }
-
-      if (q && typeof q === 'string') {
-        const needle = q.trim().toLowerCase()
-        items = items.filter((t) => t.teks.toLowerCase().includes(needle))
-      }
-
-      items = applySort(items, sort, ['teks', 'selesai', 'prioritas', 'createdAt', 'updatedAt'])
-      const pagination = parsePagination(req.query)
-      return sendCollection(res, req, items, pagination)
+      const found = await store.tasks.list(filters, { limit: perPage, offset })
+      return sendCollection(res, req, found, { page, perPage })
     })
-    .post(validateBody(createTaskSchema), (req, res) => {
-      const state = store.getState()
-      const now = new Date().toISOString()
-      const created = {
-        id: `tugas-${crypto.randomUUID().slice(0, 8)}`,
-        teks: req.validatedBody.teks,
-        selesai: req.validatedBody.selesai,
-        prioritas: req.validatedBody.prioritas,
-        createdAt: now,
-        updatedAt: now,
-      }
-
-      state.tasks.push(created)
-      store.save()
-
+    .post(validateBody(createTaskSchema), async (req, res) => {
+      const created = await store.tasks.create(req.validatedBody)
       res.setHeader('Location', `${req.baseUrl}/${created.id}`)
       return sendData(res, created, 201)
     })
-    .delete((req, res) => {
-      const state = store.getState()
-      const status = req.query.status
-
+    .delete(async (req, res) => {
+      const { status } = req.query
       if (status !== 'selesai' && status !== 'all') {
         return sendError(
           res,
@@ -99,77 +75,35 @@ export function createTasksRouter(store) {
           'Sertakan query ?status=selesai atau ?status=all untuk hapus massal.',
         )
       }
-
-      const before = state.tasks.length
-      state.tasks = status === 'selesai' ? state.tasks.filter((t) => !t.selesai) : []
-      const deleted = before - state.tasks.length
-      store.save()
-
-      return sendData(res, { deleted, remaining: state.tasks.length })
+      return sendData(res, await store.tasks.removeCompletedOrAll(status))
     })
     .all(methodNotAllowed(['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS']))
 
   router
     .route('/:id')
     .options(setAllowHeader(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']))
-    .head((req, res) => {
-      const exists = store.getState().tasks.some((t) => t.id === req.params.id)
-      return res.status(exists ? 200 : 404).end()
+    .head(async (req, res) => {
+      const task = await store.tasks.find(req.params.id)
+      return res.status(task ? 200 : 404).end()
     })
-    .get((req, res) => {
-      const task = store.getState().tasks.find((t) => t.id === req.params.id)
-      if (!task) {
-        return sendError(res, 404, 'NOT_FOUND', `Tugas "${req.params.id}" tidak ditemukan.`)
-      }
+    .get(async (req, res) => {
+      const task = await store.tasks.find(req.params.id)
+      if (!task) return notFound(res, req.params.id)
       return sendData(res, pickFields(task, req.query.fields))
     })
-    .put(validateBody(replaceTaskSchema), (req, res) => {
-      const state = store.getState()
-      const idx = state.tasks.findIndex((t) => t.id === req.params.id)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Tugas "${req.params.id}" tidak ditemukan.`)
-      }
-
-      const existing = state.tasks[idx]
-      const updated = {
-        id: existing.id,
-        teks: req.validatedBody.teks,
-        selesai: req.validatedBody.selesai,
-        prioritas: req.validatedBody.prioritas,
-        createdAt: existing.createdAt,
-        updatedAt: new Date().toISOString(),
-      }
-
-      state.tasks[idx] = updated
-      store.save()
+    .put(validateBody(replaceTaskSchema), async (req, res) => {
+      const updated = await store.tasks.update(req.params.id, req.validatedBody)
+      if (!updated) return notFound(res, req.params.id)
       return sendData(res, updated)
     })
-    .patch(validateBody(patchTaskSchema), (req, res) => {
-      const state = store.getState()
-      const idx = state.tasks.findIndex((t) => t.id === req.params.id)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Tugas "${req.params.id}" tidak ditemukan.`)
-      }
-
-      const updated = {
-        ...state.tasks[idx],
-        ...req.validatedBody,
-        updatedAt: new Date().toISOString(),
-      }
-
-      state.tasks[idx] = updated
-      store.save()
+    .patch(validateBody(patchTaskSchema), async (req, res) => {
+      const updated = await store.tasks.update(req.params.id, req.validatedBody)
+      if (!updated) return notFound(res, req.params.id)
       return sendData(res, updated)
     })
-    .delete((req, res) => {
-      const state = store.getState()
-      const idx = state.tasks.findIndex((t) => t.id === req.params.id)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Tugas "${req.params.id}" tidak ditemukan.`)
-      }
-
-      state.tasks.splice(idx, 1)
-      store.save()
+    .delete(async (req, res) => {
+      const removed = await store.tasks.remove(req.params.id)
+      if (!removed) return notFound(res, req.params.id)
       return res.status(204).end()
     })
     .all(methodNotAllowed(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']))

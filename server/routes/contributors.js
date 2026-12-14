@@ -1,9 +1,7 @@
-import crypto from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
 import { validateBody } from '../middleware/validate.js'
 import {
-  applySort,
   methodNotAllowed,
   parsePagination,
   pickFields,
@@ -51,7 +49,7 @@ const patchContributorSchema = z
       .transform((v) => v.toUpperCase())
       .optional(),
   })
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine((fields) => Object.keys(fields).length > 0, {
     message: 'Minimal satu field harus diisi untuk PATCH.',
   })
 
@@ -84,54 +82,35 @@ function parseNumericId(req, res, next) {
   return next()
 }
 
+const notFound = (res, id) => sendError(res, 404, 'NOT_FOUND', `Kontributor #${id} tidak ditemukan.`)
+
 export function createContributorsRouter(store) {
   const router = Router()
 
   router
     .route('/')
     .options(setAllowHeader(['GET', 'HEAD', 'POST', 'OPTIONS']))
-    .head((_req, res) => {
-      res.setHeader('X-Total-Count', String(store.getState().contributors.length))
+    .head(async (_req, res) => {
+      res.setHeader('X-Total-Count', String(await store.contributors.count()))
       res.status(200).end()
     })
-    .get((req, res) => {
+    .get(async (req, res) => {
       const { peran, q, sort } = req.query
-      let items = store.getState().contributors
-
-      if (peran && typeof peran === 'string') {
-        const allowed = peran.split(',').map((s) => s.trim().toLowerCase())
-        items = items.filter((k) => allowed.includes(k.peran.toLowerCase()))
+      const { perPage, offset, page } = parsePagination(req.query)
+      const filters = {
+        peran: typeof peran === 'string' ? peran : undefined,
+        q: typeof q === 'string' ? q : undefined,
+        sort,
       }
-
-      if (q && typeof q === 'string') {
-        const needle = q.trim().toLowerCase()
-        items = items.filter(
-          (k) =>
-            k.namaLengkap.toLowerCase().includes(needle) ||
-            k.namaPanggilan.toLowerCase().includes(needle) ||
-            k.peran.toLowerCase().includes(needle),
-        )
-      }
-
-      items = applySort(items, sort, ['id', 'namaLengkap', 'namaPanggilan', 'peran'])
-      const pagination = parsePagination(req.query)
-      return sendCollection(res, req, items, pagination)
+      const found = await store.contributors.list(filters, { limit: perPage, offset })
+      return sendCollection(res, req, found, { page, perPage })
     })
-    .post(validateBody(createContributorSchema), (req, res) => {
-      const state = store.getState()
-      const nextId = state.contributors.reduce((max, k) => Math.max(max, k.id), 0) + 1
-      const payload = req.validatedBody
-      const created = {
-        id: nextId,
-        namaPanggilan: payload.namaPanggilan,
-        namaLengkap: payload.namaLengkap,
-        peran: payload.peran,
-        inisial: payload.inisial || deriveInitials(payload.namaLengkap),
-      }
-
-      state.contributors.push(created)
-      store.save()
-
+    .post(validateBody(createContributorSchema), async (req, res) => {
+      const { inisial, ...fields } = req.validatedBody
+      const created = await store.contributors.create({
+        ...fields,
+        inisial: inisial || deriveInitials(fields.namaLengkap),
+      })
       res.setHeader('Location', `${req.baseUrl}/${created.id}`)
       return sendData(res, created, 201)
     })
@@ -141,53 +120,28 @@ export function createContributorsRouter(store) {
     .route('/:id')
     .all(parseNumericId)
     .options(setAllowHeader(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']))
-    .head((req, res) => {
-      const exists = store.getState().contributors.some((k) => k.id === req.contributorId)
-      return res.status(exists ? 200 : 404).end()
+    .head(async (req, res) => {
+      const contributor = await store.contributors.find(req.contributorId)
+      return res.status(contributor ? 200 : 404).end()
     })
-    .get((req, res) => {
-      const state = store.getState()
-      const contributor = state.contributors.find((k) => k.id === req.contributorId)
-      if (!contributor) {
-        return sendError(res, 404, 'NOT_FOUND', `Kontributor #${req.contributorId} tidak ditemukan.`)
-      }
-      const commitCount = state.commits.filter((c) => c.contributorId === contributor.id).length
-      return sendData(res, pickFields({ ...contributor, commitCount }, req.query.fields))
+    .get(async (req, res) => {
+      const contributor = await store.contributors.findWithCommitCount(req.contributorId)
+      if (!contributor) return notFound(res, req.contributorId)
+      return sendData(res, pickFields(contributor, req.query.fields))
     })
-    .put(validateBody(replaceContributorSchema), (req, res) => {
-      const state = store.getState()
-      const idx = state.contributors.findIndex((k) => k.id === req.contributorId)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Kontributor #${req.contributorId} tidak ditemukan.`)
-      }
-
-      const updated = { id: req.contributorId, ...req.validatedBody }
-      state.contributors[idx] = updated
-      store.save()
+    .put(validateBody(replaceContributorSchema), async (req, res) => {
+      const updated = await store.contributors.update(req.contributorId, req.validatedBody)
+      if (!updated) return notFound(res, req.contributorId)
       return sendData(res, updated)
     })
-    .patch(validateBody(patchContributorSchema), (req, res) => {
-      const state = store.getState()
-      const idx = state.contributors.findIndex((k) => k.id === req.contributorId)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Kontributor #${req.contributorId} tidak ditemukan.`)
-      }
-
-      const updated = { ...state.contributors[idx], ...req.validatedBody }
-      state.contributors[idx] = updated
-      store.save()
+    .patch(validateBody(patchContributorSchema), async (req, res) => {
+      const updated = await store.contributors.update(req.contributorId, req.validatedBody)
+      if (!updated) return notFound(res, req.contributorId)
       return sendData(res, updated)
     })
-    .delete((req, res) => {
-      const state = store.getState()
-      const idx = state.contributors.findIndex((k) => k.id === req.contributorId)
-      if (idx === -1) {
-        return sendError(res, 404, 'NOT_FOUND', `Kontributor #${req.contributorId} tidak ditemukan.`)
-      }
-
-      state.contributors.splice(idx, 1)
-      state.commits = state.commits.filter((c) => c.contributorId !== req.contributorId)
-      store.save()
+    .delete(async (req, res) => {
+      const removed = await store.contributors.remove(req.contributorId)
+      if (!removed) return notFound(res, req.contributorId)
       return res.status(204).end()
     })
     .all(methodNotAllowed(['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']))
@@ -196,60 +150,32 @@ export function createContributorsRouter(store) {
     .route('/:id/commits')
     .all(parseNumericId)
     .options(setAllowHeader(['GET', 'HEAD', 'POST', 'OPTIONS']))
-    .head((req, res) => {
-      const state = store.getState()
-      const contributor = state.contributors.find((k) => k.id === req.contributorId)
+    .head(async (req, res) => {
+      const contributor = await store.contributors.findWithCommitCount(req.contributorId)
       if (!contributor) return res.status(404).end()
-      const total = state.commits.filter((c) => c.contributorId === contributor.id).length
-      res.setHeader('X-Total-Count', String(total))
+      res.setHeader('X-Total-Count', String(contributor.commitCount))
       return res.status(200).end()
     })
-    .get((req, res) => {
-      const state = store.getState()
-      const contributor = state.contributors.find((k) => k.id === req.contributorId)
-      if (!contributor) {
-        return sendError(res, 404, 'NOT_FOUND', `Kontributor #${req.contributorId} tidak ditemukan.`)
-      }
+    .get(async (req, res) => {
+      const contributor = await store.contributors.find(req.contributorId)
+      if (!contributor) return notFound(res, req.contributorId)
 
-      const commits = applySort(
-        state.commits.filter((c) => c.contributorId === contributor.id),
-        req.query.sort || '-tanggal',
-        ['tanggal', 'hash', 'pesan'],
+      const { rows } = await store.commits.list(
+        { contributorId: contributor.id, sort: req.query.sort },
+        { limit: null, offset: 0 },
       )
 
-      // Keeps the { kontributor, commit } structure expected by RiwayatPage alongside standard data envelope.
+      // Bentuk { kontributor, commit } dipertahankan karena RiwayatPage membacanya langsung.
       return sendData(res, {
-        kontributor: {
-          id: contributor.id,
-          nama: contributor.namaLengkap,
-          peran: contributor.peran,
-        },
-        commit: commits,
+        kontributor: { id: contributor.id, nama: contributor.namaLengkap, peran: contributor.peran },
+        commit: rows,
       })
     })
-    .post(validateBody(createCommitForContributorSchema), (req, res) => {
-      const state = store.getState()
-      const contributor = state.contributors.find((k) => k.id === req.contributorId)
-      if (!contributor) {
-        return sendError(res, 404, 'NOT_FOUND', `Kontributor #${req.contributorId} tidak ditemukan.`)
-      }
+    .post(validateBody(createCommitForContributorSchema), async (req, res) => {
+      const contributor = await store.contributors.find(req.contributorId)
+      if (!contributor) return notFound(res, req.contributorId)
 
-      const hash = (req.validatedBody.hash || crypto.randomBytes(4).toString('hex').slice(0, 7)).toLowerCase()
-      if (state.commits.some((c) => c.hash === hash)) {
-        return sendError(res, 409, 'CONFLICT', `Commit dengan hash "${hash}" sudah ada.`)
-      }
-
-      const created = {
-        hash,
-        contributorId: contributor.id,
-        tanggal: req.validatedBody.tanggal || new Date().toISOString(),
-        pesan: req.validatedBody.pesan,
-        deskripsi: req.validatedBody.deskripsi,
-      }
-
-      state.commits.unshift(created)
-      store.save()
-
+      const created = await store.commits.create({ ...req.validatedBody, contributorId: contributor.id })
       res.setHeader('Location', `/api/v1/commits/${created.hash}`)
       return sendData(res, created, 201)
     })
