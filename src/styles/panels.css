@@ -1,0 +1,568 @@
+/* Sign in and account */
+.ide .login-page {
+  display: flex;
+  flex: 1;
+  overflow: auto;
+  padding: 20px 14px;
+}
+.ide .login-card {
+  margin: auto;
+  padding: 36px clamp(20px, 6vw, 36px) 22px;
+  overflow: hidden;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.ide .login-page,
+.ide dialog:has(.sign-in)::backdrop {
+  background:
+    linear-gradient(180deg, #0909234d, #0a081e33 55%, #07081d70),
+    url("/wallpapers/aurora.webp") center / cover no-repeat,
+    #101021;
+}
+.ide dialog:has(.sign-in) {
+  max-height: calc(100dvh - 28px);
+}
+.ide .login-card,
+.ide dialog:has(.sign-in) {
+  --login-edge: color-mix(in srgb, var(--purple) 19%, var(--border));
+  width: min(436px, calc(100vw - 28px));
+  background:
+    radial-gradient(ellipse 75% 205px at 50% -10px, color-mix(in srgb, var(--primary) 28%, transparent), transparent),
+    color-mix(in srgb, var(--panel) 75%, var(--bg));
+  border: 1px solid var(--login-edge);
+  border-radius: 24px;
+  box-shadow: 0 28px 90px #06051a6b, inset 0 1px #ffffff12;
+  scrollbar-width: thin;
+}
+.ide dialog:has(.sign-in) .dialog-body {
+  position: relative;
+  padding: 36px clamp(20px, 6vw, 36px) 22px;
+  overflow: hidden;
+}
+.ide dialog:has(.sign-in) header {
+  position: absolute;
+  z-index: 2;
+  right: 14px;
+  top: 14px;
+  margin: 0;
+}
+.ide dialog:has(.sign-in) header h2 {
+  display: none;
+}
+.ide dialog:has(.sign-in) header .icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.ide .sign-in {
+  position: relative;
+  text-align: center;
+  font-size: 14px;
+}
+.sign-in-brand {
+  display: grid;
+  place-items: center;
+  position: relative;
+  height: 64px;
+  margin-bottom: 17px;
+}
+.ide .sign-in-brand svg {
+  width: 59px;
+  height: 59px;
+  color: var(--purple);
+  filter: drop-shadow(0 0 17px color-mix(in srgb, var(--purple) 35%, transparent));
+}
+.sign-in-brand::before,
+.sign-in-brand::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+}
+.sign-in-brand::before {
+  width: 2px;
+  height: 2px;
+  color: var(--purple);
+  box-shadow:
+    -47px -4px 0 currentColor, 45px -29px 0 currentColor, 72px 10px 1px currentColor,
+    -76px 25px 1px currentColor, -97px -30px 0 currentColor, 128px 5px 0 currentColor,
+    -157px 12px 1px currentColor, 99px -48px 1px currentColor, 146px 37px 1px currentColor,
+    28px -49px 1px currentColor, -37px -41px 1px currentColor, -120px -3px 0 currentColor;
+}
+.sign-in-brand::after {
+  width: 4px;
+  height: 4px;
+  color: var(--fg);
+  opacity: 0.8;
+  box-shadow: -71px -13px 1px currentColor, 52px 21px 1px currentColor, 96px -14px 1px var(--purple), -127px 31px 1px var(--purple);
+}
+.ide .sign-in h2 {
+  font-size: clamp(21px, 5.9vw, 25px);
+  font-weight: 660;
+  line-height: 1.25;
+  letter-spacing: -0.85px;
+}
+.ide :is(dialog, .login-card) .sign-in-caption {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 8px 0 26px;
+  text-wrap: balance;
+}
+.sign-in-options {
+  display: grid;
+  gap: 12px;
+}
+.ide .sign-in .btn {
+  min-height: 47px;
+  font-size: 14px;
+  font-weight: 570;
+  gap: 11px;
+  white-space: normal;
+  letter-spacing: -0.15px;
+}
+.ide .sign-in .btn:not(.primary) {
+  border-color: color-mix(in srgb, var(--edge) 80%, var(--border));
+}
+.ide .sign-in .btn:not(.primary):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--purple) 60%, var(--border));
+}
+.ide .sign-in .btn img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+.ide.light .sign-in-github img {
+  filter: brightness(0.12);
+}
+.sign-in-divider {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: var(--dim);
+  font-size: 13px;
+  margin: 19px 0;
+}
+.sign-in-divider::before,
+.sign-in-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+}
+.sign-in-field {
+  display: block;
+  position: relative;
+}
+.ide .sign-in-field svg {
+  position: absolute;
+  left: 16px;
+  top: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  color: var(--dim);
+  pointer-events: none;
+}
+.ide :is(dialog, .login-card) .sign-in input:not([type="checkbox"]) {
+  height: 48px;
+  margin: 0;
+  padding: 0 15px 0 45px;
+  border-radius: 11px;
+  font-size: 14px;
+}
+.ide .sign-in input::placeholder {
+  color: var(--dim);
+}
+.ide :is(dialog, .login-card) .sign-in input:focus {
+  outline: 0;
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--purple) 14%, transparent);
+}
+.sign-in-field:focus-within svg {
+  color: var(--purple);
+}
+.ide :is(dialog, .login-card) .sign-in input.sign-in-code {
+  padding: 0 0 0 0.55em;
+  text-align: center;
+  font: 600 22px var(--mono);
+  letter-spacing: 0.55em;
+}
+.ide .sign-in .btn.primary {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--primary) 82%, var(--purple)), var(--primary));
+  box-shadow: inset 0 1px #ffffff25, 0 4px 16px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.sign-in-links {
+  display: flex;
+  justify-content: space-between;
+  color: var(--purple);
+  font-size: 13px;
+}
+.sign-in-links button {
+  min-height: 36px;
+}
+.ide :is(dialog, .login-card) .sign-in .sign-in-error {
+  color: var(--danger);
+  margin-top: 14px;
+}
+.sign-in-guest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--copy);
+  font-size: 13px;
+  font-weight: 520;
+  margin-top: 16px;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+}
+.sign-in-guest:hover, .sign-in-links button:hover:not(:disabled) {
+  color: var(--purple);
+}
+.ide .profile-setup .account {
+  display: flex;
+}
+.ide .profile-setup .account b {
+  margin: 0 auto 16px;
+  width: 68px;
+  height: 68px;
+  font-size: 28px;
+  box-shadow: 0 0 0 5px #ffffff10;
+}
+.profile-setup .sign-in-caption svg {
+  display: inline;
+  vertical-align: -3px;
+  color: var(--mint);
+}
+.profile-setup .sign-in-options {
+  text-align: left;
+  gap: 18px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.profile-setup .sign-in-field,
+.profile-setup [role="group"] {
+  margin-top: 8px;
+  font-weight: 400;
+  flex-wrap: wrap;
+}
+.profile-setup small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+}
+@media (pointer: coarse) {
+  .ide :is(dialog, .login-card) .sign-in input:not(.sign-in-code) {
+    font-size: 16px;
+  }
+}
+@media (max-height: 600px) {
+  .ide .login-card,
+  .ide dialog:has(.sign-in) .dialog-body {
+    padding-block: 20px 10px;
+  }
+  .sign-in-brand {
+    height: 48px;
+    margin-bottom: 10px;
+  }
+  .ide .sign-in-brand svg {
+    width: 46px;
+    height: 46px;
+  }
+  .ide :is(dialog, .login-card) .sign-in-caption {
+    margin-bottom: 16px;
+  }
+  .sign-in-divider {
+    margin: 12px 0;
+  }
+}
+
+/* Invitations */
+.ide .inbox-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.ide .inbox-tools .icon {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  color: var(--copy);
+}
+.ide .inbox-tools svg {
+  width: 18px;
+  height: 18px;
+}
+.ide .inbox-count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 18px;
+  padding-inline: 3px;
+  border-radius: 12px;
+  background: var(--primary);
+  border: 2px solid var(--panel);
+  color: white;
+  font:
+    650 10px/15px Inter,
+    sans-serif;
+}
+.ide .inbox-tools button:first-child .inbox-count {
+  background: #c13559;
+}
+.ide dialog:has(.inbox) {
+  white-space: normal;
+  width: min(450px, 94vw);
+  font-size: 13px;
+}
+.ide .inbox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.inbox-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg);
+  border-radius: 12px;
+}
+.inbox-tabs button[aria-pressed] {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  font-weight: 550;
+  color: var(--dim);
+  border-radius: 9px;
+}
+.inbox-tabs button[aria-pressed="true"] {
+  color: var(--purple);
+  background: var(--tint);
+}
+.inbox-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.inbox-item > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.inbox-item strong,
+.inbox-item small {
+  display: block;
+}
+.inbox-item strong {
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+.inbox-item b {
+  color: var(--purple);
+  font-weight: 550;
+  font-size: 12px;
+}
+.ide .inbox-item > svg:first-child,
+.ide .inbox-empty > svg {
+  color: var(--purple);
+  background: var(--tint);
+  width: 39px;
+  height: 39px;
+  border-radius: 13px;
+  padding: 10px;
+}
+.invite-card,
+button.inbox-item {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+button.inbox-item:hover {
+  background: var(--raised);
+}
+.invite-card .invite-row {
+  margin-top: 14px;
+  justify-content: end;
+}
+.invite-card .btn {
+  flex: 1;
+}
+.ide .inbox [role="status"] {
+  color: var(--mint);
+}
+.ide .inbox [role="alert"] {
+  color: var(--danger);
+}
+.inbox-empty {
+  padding: 20px 0;
+  text-align: center;
+}
+.ide .inbox-empty > svg {
+  margin: 0 auto 12px;
+  width: 48px;
+  height: 48px;
+  padding: 12px;
+}
+.inbox-empty p {
+  margin-top: 4px;
+}
+.ide :is(.actions, .home-tools) .account span {
+  max-width: 9vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1360px) {
+  .ide .actions:has(.inbox-tools) .account span,
+  .ide .home-tools:has(.inbox-tools) .account span {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .ide .actions:has(.inbox-tools) .share span {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  .ide .home-header .home-wrap:has(.inbox-tools) .brand strong,
+  .ide .actions:has(.inbox-tools) .account,
+  .ide .inbox-tabs button[aria-pressed] svg {
+    display: none;
+  }
+  .ide .actions .inbox-tools {
+    gap: 2px;
+  }
+  .ide .actions .inbox-tools .icon {
+    width: 29px;
+  }
+  .ide .topbar:has(.inbox-tools) .project {
+    min-width: 0;
+  }
+  .ide .topbar:has(.inbox-tools) .actions {
+    flex: none;
+  }
+}
+
+/* Loading states */
+.project-loading {
+  position: relative;
+  display: grid;
+  grid-template-rows: 58px minmax(0, 1fr);
+  height: 100%;
+  background: var(--bg);
+}
+.skeleton-header {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  color: var(--fg);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.skeleton-header svg,
+.skeleton-status svg {
+  color: var(--purple);
+}
+.skeleton-workspace {
+  display: flex;
+  min-height: 0;
+}
+.skeleton-tree {
+  width: clamp(190px, 21vw, 290px);
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  padding: 30px 24px;
+}
+.editor-skeleton {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--editor-bg, var(--bg));
+}
+.ide .code-area > .editor-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+.skeleton-lines {
+  padding-top: 12px;
+  opacity: 0.48;
+}
+.skeleton-lines div {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  gap: 18px;
+}
+.skeleton-lines span {
+  width: 38px;
+  font: 12px var(--mono);
+  text-align: right;
+  color: var(--dim);
+}
+.skeleton-tree i,
+.skeleton-lines i {
+  display: block;
+  height: 9px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dim) 28%, transparent);
+}
+.skeleton-tree i {
+  margin-bottom: 19px;
+}
+.skeleton-tree i:nth-child(n + 3):nth-child(-n + 5),
+.skeleton-lines div:nth-child(4n + 1) i,
+.skeleton-lines div:nth-child(4n + 2) i {
+  margin-left: 22px;
+}
+.skeleton-lines div:nth-child(3n + 1) i {
+  background: color-mix(in srgb, var(--purple) 35%, transparent);
+}
+.skeleton-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  padding: 12px 17px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  box-shadow: 0 8px 30px #0002;
+  border-radius: 13px;
+}
+@media (max-width: 1019px) {
+  .skeleton-tree {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ide[data-motion="auto"] .skeleton-status svg {
+    animation: ares-loading-spin 1s linear infinite;
+  }
+  .ide[data-motion="auto"] .skeleton-lines {
+    animation: ares-loading-pulse 1.3s ease-in-out infinite alternate;
+  }
+}
+@keyframes ares-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ares-loading-pulse {
+  to {
+    opacity: 0.85;
+  }
+}

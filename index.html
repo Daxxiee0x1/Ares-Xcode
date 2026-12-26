@@ -3,10 +3,47 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/ares192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/ares192.png" />
+    <meta name="theme-color" content="#14141c" />
+    <link rel="stylesheet" href="/src/index.css" />
     <title>Ares Xcode</title>
+    <meta name="application-name" content="Ares Xcode" />
+    <meta name="description" content="A browser-based IDE with local projects, code editing and real-time collaboration." />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta property="og:title" content="Ares Xcode" />
+    <meta property="og:type" content="website" />
   </head>
   <body>
+    <section id="startup" aria-label="Ares Xcode" aria-live="polite">
+      <svg width="124" height="124" viewBox="0 0 128 128" aria-hidden="true">
+        <defs>
+          <linearGradient id="scales" x1="0.9" y1="0" x2="0.12" y2="0.25">
+            <stop stop-color="#7753db" />
+            <stop offset="1" stop-color="#d1beff" />
+          </linearGradient>
+        </defs>
+        <g class="serpent">
+          <path
+            fill="url(#scales)"
+            d="M70 10C98 9 121 34 121 64a57 57 0 1 1-114 0C7 41 21 21 42 12Q48 5 58 6L69 9 56 13 67 16 55 21Q49 23 43 22C26 30 18 47 18 64a47 47 0 1 0 94 0C112 38 95 16 70 10Z"
+          />
+          <path fill="#19132e" d="m48 12 7-2-3 4z" />
+        </g>
+        <path
+          fill="#f4efff"
+          transform="translate(34 32) scale(1.875)"
+          d="M1 28 13 4h6L7.5 28zm11 0 3-6h6L17 14l3.5-7L31 28z"
+        />
+      </svg>
+      <strong>Ares Xcode</strong>
+      <p role="status" id="startup-status">Membuka ruang kerja…</p>
+      <div class="recovery">
+        <a id="retry" href="">Coba lagi</a>
+        <a id="safe" href="/dashboard?safe=1">Mode aman</a>
+      </div>
+    </section>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

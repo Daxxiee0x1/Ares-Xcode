@@ -1,0 +1,13 @@
+{
+  "name":"Ares Xcode",
+  "short_name":"Ares Xcode",
+  "start_url":"/",
+  "scope":"/",
+  "display":"standalone",
+  "theme_color":"#14141c",
+  "background_color":"#121318",
+  "icons":[
+    {"src":"/icons/ares192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/icons/ares512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

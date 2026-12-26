@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; base-uri 'none'; form-action 'none'">
+<script>
+  // Only the embedding IDE can receive this single-use channel.
+  if (parent !== window && self.origin === "null") {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => {
+      port1.close();
+      document.open();
+      document.write(data);
+      document.close();
+    };
+    parent.postMessage("ares:preview", location.origin, [port2]);
+  }
+</script>

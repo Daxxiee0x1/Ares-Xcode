@@ -1,37 +1,60 @@
-import path from 'node:path'
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { defineConfig, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
-const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:3001'
+export default defineConfig({
+  plugins: [react(), tailwindcss(), offlineShell()],
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    dedupe: ["react", "react-dom"],
+  },
+  server: { host: "127.0.0.1", port: 8443, strictPort: true },
+  preview: { host: "127.0.0.1", port: 8443 },
+});
 
-export default defineConfig(({ mode }) => {
-  const isDev = mode === 'development'
-
+function offlineShell(): Plugin {
   return {
-    plugins: [react(), tailwindcss()],
-    resolve: {
-      alias: {
-        '@': path.resolve(import.meta.dirname, './src'),
+    name: "ares-offline-shell",
+    apply: (_, { command, mode }) => command === "build" && mode === "production",
+    generateBundle: {
+      order: "post",
+      handler(_, bundle) {
+        const files = [
+          "index.html",
+          ...Object.keys(bundle).filter((path) =>
+            /^assets\/.+\.(js|css|woff2|ttf|svg|png|webp)$/.test(path),
+          ),
+        ];
+        const staticFiles = [
+          "preview.html",
+          "manifest.webmanifest",
+          "favicon.png",
+          "orbit.webp",
+          ...["icons", "wallpapers"].flatMap((dir) =>
+            readdirSync("public/" + dir)
+              .filter((file) => /\.(png|svg|webp)$/.test(file))
+              .map((file) => dir + "/" + file),
+          ),
+        ];
+        const worker = readFileSync("src/pwa/service-worker.js", "utf8");
+        const html = bundle["index.html"];
+        const hash = createHash("sha256")
+          .update(worker)
+          .update(JSON.stringify(files))
+          .update(String(html?.type === "asset" ? html.source : ""));
+        for (const path of staticFiles) hash.update(path).update(readFileSync("public/" + path));
+        const version = hash.digest("hex").slice(0, 16);
+        const assets = [...files, ...staticFiles].map((path) => "/" + path);
+        this.emitFile({
+          type: "asset",
+          fileName: "sw.js",
+          source:
+            `const version='ares-shell-${version}', assets=${JSON.stringify(assets)};\n` + worker,
+        });
       },
     },
-    build: {
-      sourcemap: isDev ? 'inline' : false,
-      minify: !isDev,
-    },
-    server: {
-      host: process.env.HOST || '0.0.0.0',
-      port: Number.parseInt(process.env.VITE_PORT || '5173', 10),
-      proxy: {
-        '/api': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
-      },
-    },
-    preview: {
-      host: process.env.HOST || '0.0.0.0',
-      port: Number.parseInt(process.env.PREVIEW_PORT || '4173', 10),
-    },
-  }
-})
+  };
+}

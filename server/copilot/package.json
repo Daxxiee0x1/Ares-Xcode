@@ -1,0 +1,10 @@
+{
+  "name": "ares-copilot-runtime",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@github/copilot-language-server": "1.583.0",
+    "@microsoft/copilot-sdk": "2.0.16",
+    "vscode-jsonrpc": "10.0.0"
+  }
+}
